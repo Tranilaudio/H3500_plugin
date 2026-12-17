@@ -2,6 +2,10 @@
 
 Based on the legendary H3000/H3500 from eventide. This plugin is at this point only availble as AU, not signed. Source code is included, so if anyone wants to make a windows version: go for it, but keep in mind that this has to be open-source too. The built as described also generates a VST and standalone file, but again only for mac.
 
+## Install without building
+
+Download the repository. Unzip. Put the H3500 compatible.component in your AU folder.
+
 ## First use in Logic Pro
 
 1. On an audio track (or a bus): Audio FX ▸ Audio Units ▸ Tranilaudio ▸ **H3500 compatible** (stereo).
