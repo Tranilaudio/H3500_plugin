@@ -1,9 +1,6 @@
 # H3500 compatible plugin (AU / VST3 / standalone) — building on your Mac
 
-The plugin runs the same emulated H3000/H3500-compatible unit as the Daisy firmware (operating system, the three
-DSP chips, the delay memory), as a stereo effect at your session's sample rate. Its window is the web editor:
-programs list, screen, knobs and wheel, patch view and snapshot library. It needs your own ROM files, which
-stay on your Mac and are never copied into the plugin or into your projects.
+Based on the legendary H3000/H3500 from eventide. This plugin is at this point only availble as AU, not signed. Source code is included, so if anyone wants to make a windows version go for it, but keep in mind that this has to be open-source too.
 
 ## What you need (once)
 
@@ -62,11 +59,6 @@ Program changes from Logic: the AU is a "MIDI-controlled effect", so its header 
 - `plugin/Source/` — the JUCE wrapper (processor, web-view window).
 - `plugin/resources/H3500_editor.html` — the web editor, which switches to plugin mode inside the window.
 - `src/`, `firmware/engine.h`, `firmware/resample.h` — the emulator, shared with the firmware.
-
-# H3500_plugin
-H3500 multi-fx plugin
-
-Based on the legendary H3000/H3500 from eventide. This plugin is at this point only availble as AU, not signed. Source code is included, so if anyone wants to make a windows version go for it, but keep in mind that this has to be open-source too.
 
 ## Use
 
