@@ -1,4 +1,4 @@
-# H3500 compatible plugin (AU / VST3 / standalone) — building on your Mac
+# H3500 plugin (AU / VST3 / standalone)
 
 Based on the legendary H3000/H3500 from eventide. This plugin is at this point only availble as AU, not signed. Source code is included, so if anyone wants to make a windows version: go for it, but keep in mind that this has to be open-source too. The built as described also generates a VST and standalone file, but again only for mac.
 
