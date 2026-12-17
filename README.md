@@ -4,7 +4,7 @@ Based on the legendary H3000/H3500 from eventide. This plugin is at this point o
 
 ## Install without building
 
-Download the repository. Unzip. Put the H3500 compatible.component in your AU folder.
+Download the repository. Unzip. Put the H3500 compatible.component in your AU folder. (or VTS3 folder for use in another DAW if needed)
 
 ## First use in Logic Pro
 
