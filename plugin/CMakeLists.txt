@@ -16,9 +16,9 @@ FetchContent_Declare(JUCE
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(H3500
-  COMPANY_NAME "Wouter"
-  BUNDLE_ID "be.wouter.h3500compatible"
-  PLUGIN_MANUFACTURER_CODE Wtrh
+  COMPANY_NAME "Tranilaudio"
+  BUNDLE_ID "com.tranilaudio.h3500compatible"
+  PLUGIN_MANUFACTURER_CODE Wtrh   # keep: Logic identifies the plugin by these two codes (projects keep finding it)
   PLUGIN_CODE H35c
   PRODUCT_NAME "H3500 compatible"
   DESCRIPTION "H3000/H3500 compatible effects unit (your own ROMs)"
