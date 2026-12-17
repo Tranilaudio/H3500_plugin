@@ -92,4 +92,4 @@ Logic again; Logic Pro ▸ Settings ▸ Plug-in Manager ▸ Reset & Rescan Selec
 
 ## Disclaimer
 
-This plugin is fully vibe-coded, but with lot of input from myself. I've set up the reverse engineering process, made some drafts for the visual editor, and debugged a lot. But still, it's vibe-coded. It would feel wrong for me to asks for money for a plugin that is based on the work of AI, based on the original proms and service manual from eventide. Hence the price of this plugin, €0. With regards to service, you get what you pay for, even though i'd try to debug if needed.
+This plugin is fully vibe-coded, but with a lot of input from myself. I've set up the reverse engineering process, made some drafts for the visual editor, and debugged a lot. But still, it's vibe-coded. It would feel wrong for me to asks for money for a plugin that is based on the work of AI, based on the original proms and service manual from eventide. Hence the price of this plugin, €0. With regards to service, you get what you pay for, even though i'd try to debug if needed.
