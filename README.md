@@ -4,7 +4,7 @@ Based on the legendary H3000/H3500 from eventide. This plugin is at this point o
 
 ## First use in Logic Pro
 
-1. On an audio track (or a bus): Audio FX ▸ Audio Units ▸ Wouter ▸ **H3500 compatible** (stereo).
+1. On an audio track (or a bus): Audio FX ▸ Audio Units ▸ Tranilaudio ▸ **H3500 compatible** (stereo).
 2. Click **ROM folder…** at the top of the window and choose the folder with your files:
    - the operating system ROM (OPSYS 2.17, ROM1, U53),
    - effect ROM 5
