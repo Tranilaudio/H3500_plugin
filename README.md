@@ -2,30 +2,6 @@
 
 Based on the legendary H3000/H3500 from eventide. This plugin is at this point only availble as AU, not signed. Source code is included, so if anyone wants to make a windows version go for it, but keep in mind that this has to be open-source too.
 
-## What you need (once)
-
-1. **Xcode command line tools**: in Terminal, `xcode-select --install` (or install Xcode from the App Store).
-2. **CMake** 3.22 or newer: `brew install cmake` if you use Homebrew, otherwise the macOS installer from
-   cmake.org (then, in Terminal: `sudo "/Applications/CMake.app/Contents/bin/cmake-gui" --install`).
-3. An internet connection for the first build: CMake downloads JUCE 8 (about 150 MB) from GitHub.
-
-## Build and install
-
-Unzip the source, then in Terminal:
-
-```
-cd path/to/h3500_plugin_source
-cmake -S plugin -B build
-cmake --build build --config Release -j 8
-```
-
-The first build takes a few minutes. When it is done, the plugin is already copied to
-`~/Library/Audio/Plug-Ins/Components/H3500 compatible.component` (AU) and `~/Library/Audio/Plug-Ins/VST3/`.
-The standalone app is in `build/H3500_artefacts/Release/Standalone/`.
-
-If Logic does not show it (or shows an old version): quit Logic, run `killall -9 AudioComponentRegistrar`, start
-Logic again; Logic Pro ▸ Settings ▸ Plug-in Manager ▸ Reset & Rescan Selection if it is marked as failed.
-
 ## First use in Logic Pro
 
 1. On an audio track (or a bus): Audio FX ▸ Audio Units ▸ Wouter ▸ **H3500 compatible** (stereo).
@@ -51,14 +27,6 @@ Program changes from Logic: the AU is a "MIDI-controlled effect", so its header 
 - CPU: on a recent Mac one instance uses a few percent of one core (it emulates the whole unit).
 - Sample rates: any; the unit itself runs at its own 44.1 kHz-ish rate and is resampled, as in the firmware.
 - The window keeps working when Logic's transport is stopped (the plugin keeps the unit running on its own).
-
-## Files
-
-- `plugin/core/h3500_core.h` — the unit as a plain C++ class (audio, MIDI, the editor protocol, its memory);
-  `plugin/core/test_core.cpp` tests it without JUCE (audio at several rates and block sizes).
-- `plugin/Source/` — the JUCE wrapper (processor, web-view window).
-- `plugin/resources/H3500_editor.html` — the web editor, which switches to plugin mode inside the window.
-- `src/`, `firmware/engine.h`, `firmware/resample.h` — the emulator, shared with the firmware.
 
 ## Use
 
@@ -88,6 +56,39 @@ The third way is to use the all parameters tab. This shows all the parameters of
 
 Every program which has a delay, also uses a visual way of editing it. Depending on the type of program it will be on top or on the bottom of the visual patch editor (on top for delay programs, on the bottom for reverbs, pitch shifters,...)
 <img width="888" height="228" alt="Scherm­afbeelding 2026-12-17 om 11 10 35" src="https://github.com/user-attachments/assets/2b4e8740-a9c2-46f9-9741-5bacd9450a7a" />
+
+## What you need (once)
+
+1. **Xcode command line tools**: in Terminal, `xcode-select --install` (or install Xcode from the App Store).
+2. **CMake** 3.22 or newer: `brew install cmake` if you use Homebrew, otherwise the macOS installer from
+   cmake.org (then, in Terminal: `sudo "/Applications/CMake.app/Contents/bin/cmake-gui" --install`).
+3. An internet connection for the first build: CMake downloads JUCE 8 (about 150 MB) from GitHub.
+
+## Build and install
+
+Unzip the source, then in Terminal:
+
+```
+cd path/to/h3500_plugin_source
+cmake -S plugin -B build
+cmake --build build --config Release -j 8
+```
+
+The first build takes a few minutes. When it is done, the plugin is already copied to
+`~/Library/Audio/Plug-Ins/Components/H3500 compatible.component` (AU) and `~/Library/Audio/Plug-Ins/VST3/`.
+The standalone app is in `build/H3500_artefacts/Release/Standalone/`.
+
+If Logic does not show it (or shows an old version): quit Logic, run `killall -9 AudioComponentRegistrar`, start
+Logic again; Logic Pro ▸ Settings ▸ Plug-in Manager ▸ Reset & Rescan Selection if it is marked as failed.
+
+## Files
+
+- `plugin/core/h3500_core.h` — the unit as a plain C++ class (audio, MIDI, the editor protocol, its memory);
+  `plugin/core/test_core.cpp` tests it without JUCE (audio at several rates and block sizes).
+- `plugin/Source/` — the JUCE wrapper (processor, web-view window).
+- `plugin/resources/H3500_editor.html` — the web editor, which switches to plugin mode inside the window.
+- `src/`, `firmware/engine.h`, `firmware/resample.h` — the emulator, shared with the firmware.
+
 
 ## Disclaimer
 
