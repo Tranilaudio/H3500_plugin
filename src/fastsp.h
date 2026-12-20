@@ -5,6 +5,7 @@
 //  - synthesizer clocks are exact integers in 1/8 PEL cycles.
 #pragma once
 #include "transfer.h"
+#include "delay_latch.h"
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -116,7 +117,8 @@ public:
     FastPEL pel[3];
     uint16_t mail[4] = {0, 0, 0, 0};
     uint16_t* delay = nullptr; unsigned page_mask = 63;
-    uint16_t daddr = 0, dpage = 0, dlatch = 0; int64_t last_dread_cycle = -1; uint16_t last_dread = 0;
+    uint16_t daddr = 0, dpage = 0;
+    DelayLatch delay_latch;
     uint16_t brain_addr = 0, brain_data = 0; Transfer transfer;
     uint8_t flags[8] = {0}; uint16_t flag_bits = 0;
     uint16_t adc[2] = {0, 0}, dac[2] = {0, 0}, N[2] = {FSYNC_N, FSYNC_N};
@@ -166,8 +168,13 @@ public:
     void run_sample(uint16_t l, uint16_t r);
 
     // ---- brain side (co-simulation)
-    uint16_t brain_bus_read(unsigned port) { return port_in(pel[0], port); }   // global-bus read as seen through PEL 1
+    uint16_t brain_bus_read(unsigned port) {
+        // The brain runs at a period boundary. cip belongs to the previous PEL op.
+        if (port == 4) return delay_latch.read(t, daddr, delay + (unsigned(dpage) << 16));
+        return port_in(pel[0], port);
+    }
     void hold_period() {            // one sample period with the PELs held in reset: they do not run, the
+        delay_latch.settle();
         t += FPERIOD;               // DAC clocks are caught up when they next run (as in the Python reference)
         n8[0] -= FPERIOD * 8; n8[1] -= FPERIOD * 8; n8min -= FPERIOD * 8;
         for (auto& P : pel) P.rc = 0;
@@ -187,12 +194,7 @@ inline uint16_t FastSP::port_in(FastPEL& P, unsigned port) {
     switch (port) {
     case 0: return (uint16_t)(transfer.status() | flag_bits | ((P.rc & 1) << 15) | (stat[0] << 3) | (stat[1] << 2));
     case 1: case 2: case 3: return mail[port];
-    case 4: {
-        int64_t c = t + P.rc;
-        if (c == last_dread_cycle) return last_dread;
-        uint16_t v = dlatch; daddr = (daddr + 1) & 0xFFFF; dlatch = delay[((unsigned)dpage << 16) | daddr];
-        last_dread_cycle = c; last_dread = v; return v;
-    }
+    case 4: return delay_latch.read(t + cip, daddr, delay + (unsigned(dpage) << 16));
     case 5: transfer.address(); return brain_addr;
     case 6: transfer.data(); return brain_data;
     default: return cip < FPERIOD / 2 ? adc[1] : adc[0];
@@ -205,7 +207,10 @@ inline void FastSP::port_out(unsigned port, uint16_t v) {
     case 4: delay[((unsigned)dpage << 16) | daddr] = v; return;
     case 5: dac[0] = v; stat[0] = 0; return;
     case 6: dac[1] = v; stat[1] = 0; return;
-    default: daddr = v; dlatch = delay[((unsigned)dpage << 16) | daddr]; return;
+    default:
+        daddr = v;
+        delay_latch.select(t + cip, delay[(unsigned(dpage) << 16) | daddr]);
+        return;
     }
 }
 
