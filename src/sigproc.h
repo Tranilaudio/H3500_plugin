@@ -1,6 +1,7 @@
 // H3000/H3500 signal processor: three TMS32010 PELs on the global bus.
 // Port of re/dspsys.py; see that file and the README for the hardware description.
 #pragma once
+#include "transfer.h"
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -27,7 +28,7 @@ public:
     uint16_t daddr = 0, dpage = 0, dlatch = 0;
     int64_t last_dread_cycle = -1; uint16_t last_dread = 0;
     uint16_t brain_addr = 0, brain_data = 0;
-    bool host_polled = true;
+    Transfer transfer;
     uint8_t flags[8] = {0};
     uint16_t adc[2] = {0, 0};
     uint16_t dac[2] = {0, 0};
@@ -66,7 +67,7 @@ public:
 
     inline uint16_t port_in(TMS32010& p, unsigned port) {
         switch (port) {
-        case 0: return status(p);
+        case 0: return transfer.status() | status(p);
         case 1: case 2: case 3: return mail[port];
         case 4: {
             if (p.cycles == last_dread_cycle) return last_dread;
@@ -76,14 +77,15 @@ public:
             last_dread_cycle = p.cycles; last_dread = v;
             return v;
         }
-        case 5: host_polled = true; return brain_addr;
-        case 6: return brain_data;
+        case 5: transfer.address(); return brain_addr;
+        case 6: transfer.data(); return brain_data;
         default: return cycle_in_period < PERIOD / 2 ? adc[1] : adc[0];
         }
     }
 
     inline void extended_write(uint16_t v) {
         unsigned sel = v >> 13;
+        transfer.extended(v);
         if (sel == 0) dpage = v & page_mask;
         else if (sel == 1) { int ch = (v >> 12) & 1; N[ch] = v & 0xFFF; }
         else if (sel == 4) flags[(v >> 10) & 7] = v & 1;
@@ -111,7 +113,7 @@ public:
         else if (port <= 3) mail[port] = w;
     }
     void brain_host_write(unsigned pel_id, unsigned addr, uint16_t w) {
-        brain_addr = (uint16_t)(((pel_id & 0xF) << 12) | (addr & 0xFFF)); brain_data = w;
+        brain_addr = (uint16_t)(((pel_id & 0xF) << 12) | (addr & 0xFFF)); brain_data = w; transfer.write();
     }
 
     // ---------------------------------------------------------------- clocks

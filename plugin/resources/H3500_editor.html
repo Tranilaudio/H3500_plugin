@@ -1046,10 +1046,10 @@ if (JUCE) {
   $("m_sim").onclick = () => JUCE.emitEvent("h3500cmd", "pickRoms");
   let gen = -1;                  // the plugin counts its (re)starts; a new one means new ROMs or a new state
   JUCE.addEventListener("h3500status", st => {
-    if (st && st.ready) { if (st.gen !== gen || !link) { gen = st.gen; useLink(new PluginLink(), "plugin"); } }
+    if (st && st.ready) { if (st.gen !== gen || !link) { gen = st.gen; useLink(new PluginLink(), "plugin"); if (st.note) toast(st.note); } }
     else { gen = -1; if (link) { link.close(); link = null; }
-      setStatus("No ROMs: click ROM folder…", false);
-      if (st && st.missing) toast("Missing: " + st.missing); }
+      setStatus(st && st.missing && st.folder ? "Not started: missing " + st.missing : "No ROMs yet: click ROM folder…", false);
+      if (st && st.missing && st.folder) toast("That folder lacks: " + st.missing); }
   });
   // snapshot library: kept by the plugin in a file next to its settings (shared by all projects)
   const mem = { roms: new Map(), lib: new Map() }; let nextId = 1;

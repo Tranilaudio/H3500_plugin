@@ -4,6 +4,7 @@
 //  - PELs run in a plain cycle loop (cycle, then PEL index: identical order to the reference scheduler),
 //  - synthesizer clocks are exact integers in 1/8 PEL cycles.
 #pragma once
+#include "transfer.h"
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -116,7 +117,7 @@ public:
     uint16_t mail[4] = {0, 0, 0, 0};
     uint16_t* delay = nullptr; unsigned page_mask = 63;
     uint16_t daddr = 0, dpage = 0, dlatch = 0; int64_t last_dread_cycle = -1; uint16_t last_dread = 0;
-    uint16_t brain_addr = 0, brain_data = 0; bool host_polled = true;
+    uint16_t brain_addr = 0, brain_data = 0; Transfer transfer;
     uint8_t flags[8] = {0}; uint16_t flag_bits = 0;
     uint16_t adc[2] = {0, 0}, dac[2] = {0, 0}, N[2] = {FSYNC_N, FSYNC_N};
     int fsel_a = 0, fsel_b = 0;
@@ -150,6 +151,7 @@ public:
         n8min = n8[0] < n8[1] ? n8[0] : n8[1];
     }
     inline void extended_write(uint16_t v) {
+        transfer.extended(v);
         unsigned sel = v >> 13;
         if (sel == 0) dpage = v & page_mask;
         else if (sel == 1) N[(v >> 12) & 1] = v & 0xFFF;
@@ -159,7 +161,7 @@ public:
         }
     }
     void brain_global_write(unsigned port, uint16_t w) { if (port == 0) extended_write(w); else if (port <= 3) mail[port] = w; }
-    void brain_host_write(unsigned pel_id, unsigned a, uint16_t w) { brain_addr = (uint16_t)(((pel_id & 0xF) << 12) | (a & 0xFFF)); brain_data = w; }
+    void brain_host_write(unsigned pel_id, unsigned a, uint16_t w) { brain_addr = (uint16_t)(((pel_id & 0xF) << 12) | (a & 0xFFF)); brain_data = w; transfer.write(); }
 
     void run_sample(uint16_t l, uint16_t r);
 
@@ -183,7 +185,7 @@ private:
 
 inline uint16_t FastSP::port_in(FastPEL& P, unsigned port) {
     switch (port) {
-    case 0: return (uint16_t)(flag_bits | ((P.rc & 1) << 15) | (stat[0] << 3) | (stat[1] << 2));
+    case 0: return (uint16_t)(transfer.status() | flag_bits | ((P.rc & 1) << 15) | (stat[0] << 3) | (stat[1] << 2));
     case 1: case 2: case 3: return mail[port];
     case 4: {
         int64_t c = t + P.rc;
@@ -191,8 +193,8 @@ inline uint16_t FastSP::port_in(FastPEL& P, unsigned port) {
         uint16_t v = dlatch; daddr = (daddr + 1) & 0xFFFF; dlatch = delay[((unsigned)dpage << 16) | daddr];
         last_dread_cycle = c; last_dread = v; return v;
     }
-    case 5: host_polled = true; return brain_addr;
-    case 6: return brain_data;
+    case 5: transfer.address(); return brain_addr;
+    case 6: transfer.data(); return brain_data;
     default: return cip < FPERIOD / 2 ? adc[1] : adc[0];
     }
 }

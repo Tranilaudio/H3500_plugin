@@ -20,21 +20,31 @@ public:
     // audio input, interleaved L/R words (null = silence); consumed one frame per sample period
     const uint16_t* input = nullptr; size_t in_frames = 0, in_pos = 0;
     uint64_t samples_run = 0;
+    // Analog level controls. The original sets input level, output level and the wet/dry mix with MDACs
+    // outside the DSPs: the brain writes a value to $8020+n, then pulses $80A6 to latch it into channel n.
+    // Channels: 02/04 input L/R, 06/13 dry L/R, 16/03 wet L/R. The values are kept here; the engine applies them.
+    uint8_t fader[32] = {};
+    uint8_t fader_ch = 0, fader_val = 0;
+    bool fader_set[32] = {};
 
     CoSim(const uint16_t boot[3][32], unsigned delay_pages = 64, uint16_t* delay_mem = nullptr) : sp(delay_pages, delay_mem) {
         sp.load_boot(boot);
     }
 
     void on_host_write(int64_t, uint8_t, unsigned pel, unsigned addr, uint16_t word) override {
-        sp.brain_host_write(pel, addr, word); sp.host_polled = false;
+        sp.brain_host_write(pel, addr, word);
     }
     void on_gbus_write(int64_t, unsigned port, uint16_t word) override { sp.brain_global_write(port, word); }
 
     bool io_write_ext(uint16_t a, uint8_t v) override {
+        if (a == 0x8055) sp.transfer.acknowledge();
+        if (a == 0x80A2 && !(v & 1)) sp.transfer.acknowledge();   // DSPs held in reset: drop a stale request
         if (a == 0x80A2 && (v & 1) && !latch[2]) for (auto& P : sp.pel) P.pc = 0;
         else if (a == 0x80A3) sp.bio_held_low = v & 1;
         else if (a == 0x80A4) sp.fsel_a = v & 1;
         else if (a == 0x80A5) sp.fsel_b = v & 1;
+        else if (a >= 0x8020 && a <= 0x803F) { fader_ch = (uint8_t)(a - 0x8020); fader_val = v; }
+        else if (a == 0x80A6 && (v & 1) && !(latch[6] & 1)) { fader[fader_ch] = fader_val; fader_set[fader_ch] = true; }
         return false;                       // the board still updates its latch
     }
     uint8_t io_read_ext(uint16_t a, bool& handled) override {
@@ -43,7 +53,7 @@ public:
             if (!(a & 1)) { read_latch = sp.brain_bus_read((a & 0xF) >> 1); return read_latch >> 8; }
             return read_latch & 0xFF;
         }
-        if (a == 0x8053) return (sp.host_polled || !latch[2]) ? 0x41 : 0x00;
+        if (a == 0x8053) return latch[2] ? sp.transfer.quick() : 0x41;
         if (a == 0x8050) return read_latch >> 8;
         if (a == 0x8051) return read_latch & 0xFF;
         handled = false; return 0;
@@ -57,6 +67,7 @@ public:
     void step_one() override {
         int64_t last = cpu.cycles;
         cpu.irq_line = uart_rx_pending() && (uart_ctrl & 0x80);
+        cpu.firq_line = sp.transfer.pending;
         cpu.step();
         sample_acc += (double)(cpu.cycles - last);
         while (sample_acc >= BRAIN_CYC_PER_SAMPLE) {

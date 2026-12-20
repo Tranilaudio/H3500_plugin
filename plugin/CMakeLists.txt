@@ -1,7 +1,7 @@
 # H3000/H3500 compatible plugin (AU, VST3 and a standalone app) for macOS.
 # Build: see BUILD.md. JUCE is downloaded by CMake on the first configure.
 cmake_minimum_required(VERSION 3.22)
-project(H3500Plugin VERSION 0.1.0 LANGUAGES C CXX)
+project(H3500Plugin VERSION 0.2.0 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)

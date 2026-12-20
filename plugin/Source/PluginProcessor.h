@@ -35,7 +35,7 @@ public:
 
     // ---- for the editor (message thread)
     h3500plug::Core core;
-    juce::String romFolder, romMissing;
+    juce::String romFolder, romMissing, romNote;
     std::atomic<int> generation{0};             // counts (re)starts of the unit; the web editor reconnects on change
     bool loadRomFolder(const juce::File& dir);  // remembers the folder for next time when it works
     juce::var statusObject() const;
