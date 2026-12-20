@@ -4,7 +4,7 @@ Based on the legendary H3000/H3500 from eventide. This plugin is at this point o
 
 ## Install without building
 
-Use the H3500-compatible pkg to install either/both the VST and AU plugin. 
+Use the H3500-compatible pkg (under releases) to install either/both the VST and AU plugin. 
 
 ## First use in Logic Pro
 
