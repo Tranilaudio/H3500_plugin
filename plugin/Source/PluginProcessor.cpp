@@ -38,12 +38,19 @@ bool H3500Processor::loadRomFolder(const juce::File& dir) {
         std::vector<uint8_t> b((const uint8_t*)mb.getData(), (const uint8_t*)mb.getData() + mb.getSize());
         r.add(f.getFileName().toStdString(), b);
     }
-    if (!r.complete()) { romMissing = juce::String(r.missing()).trimCharactersAtEnd("; "); return false; }
+    if (!r.complete()) {                         // say what is missing (the folder is not remembered)
+        romMissing = juce::String(r.missing()).trimCharactersAtEnd("; ");
+        romFolder = dir.getFullPathName();
+        return false;
+    }
     // keep the unit's programs and setup when only the ROM folder changes
     std::vector<uint8_t> nv = core.started() ? core.nvram_copy() : pendingNvram;
     if (!core.start(r, nv, (int)rate)) { romMissing = "the unit did not start with these ROMs"; return false; }
     setLatencySamples(core.latency_samples());
     romMissing.clear();
+    romNote.clear();                             // started, but some effect ROM sockets are empty or files were skipped
+    if (!r.optional_missing().empty()) romNote = "no " + juce::String(r.optional_missing()).trim() + " chip found: those programs are missing. ";
+    for (const auto& n : r.notes) romNote += juce::String(n) + ". ";
     romFolder = dir.getFullPathName();
     settings().setValue("romFolder", romFolder);
     settings().saveIfNeeded();
@@ -58,6 +65,7 @@ juce::var H3500Processor::statusObject() const {
     o->setProperty("gen", generation.load());
     o->setProperty("missing", romMissing);
     o->setProperty("folder", romFolder);
+    o->setProperty("note", romNote);
     return juce::var(o);
 }
 

@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -32,62 +33,105 @@ inline uint32_t crc32(const uint8_t* p, size_t n) {
     return ~c;
 }
 
-// ROM set, from the user's own files. Slots: os, c0 (ROM5 or merged ROM5), c1..c3, and the six boot PROMs.
+// ROM set, from the user's own files. Slots: os, c0 (ROM 5, the Stutter chip, or MERGED_ROM5), c1..c3, and the
+// six boot PROMs. Files are recognised by their content, whatever their name or dump size:
+//  - a chip dumped twice in a 256 KB file (a 1 Mbit chip read as 2 Mbit) is used once;
+//  - every Eventide ROM has a 16-bit byte sum ending in 00; its high byte names the chip (the "A500", "5D00"
+//    in the H3500 part names). A file whose sum does not end in 00 is a bad dump and is not used;
+//  - effect ROMs go to the socket of their chip: 2E = ROM 5 (Stutter), A5 = U251, 0C = U252, 5D = U253;
+//    the H3000 upgrade set's ROM 3 (6D) takes U253's place when there is no 5D chip.
 struct RomSet {
     std::vector<uint8_t> os, chip[4];
     uint8_t prom[6][32] = {};          // p1a p1b p2a p2b p3a p3b
     bool have_prom[6] = {};
     std::string names[5];
+    int chip_rank[4] = {0, 0, 0, 0};   // a better candidate for a socket replaces a weaker one
+    std::vector<std::string> notes;    // files that were looked at and not used, and why
+
+    static std::vector<uint8_t> unmirror(const std::vector<uint8_t>& b) {
+        size_t n = b.size();
+        if (n >= 0x20000 && !(n & (n - 1)) && !memcmp(b.data(), b.data() + n / 2, n / 2))
+            return unmirror(std::vector<uint8_t>(b.begin(), b.begin() + (long)(n / 2)));
+        return b;
+    }
+    static uint16_t sum16(const std::vector<uint8_t>& b) { uint32_t s = 0; for (uint8_t v : b) s += v; return (uint16_t)s; }
+    static bool has_banks(const std::vector<uint8_t>& b) {   // effect-ROM record format: AA55 0008 at a 16 KB bank start
+        for (size_t o = 0; o + 4 <= b.size(); o += 0x4000) if (b[o] == 0xAA && b[o + 1] == 0x55 && b[o + 2] == 0x00 && b[o + 3] == 0x08) return true;
+        return false;
+    }
 
     // which slot a file is: "os", "c0".."c3", "p1a" "p2a" "p3a", "pb" (all three B PROMs are identical),
-    // "pb1".."pb3", or "" (same rules as the installer page)
-    static std::string identify(const std::string& filename, const std::vector<uint8_t>& b) {
-        switch (crc32(b.data(), b.size())) {
-        case 0x6255D577: return "os";
-        case 0x9D3AFAC4: case 0x543B0135: return "c0";
-        case 0xFF83FACA: return "c1";
-        case 0x2E8CBB2A: return "c2";
-        case 0x93CB49D4: return "c3";
-        case 0x4685A4A5: return "p1a";
-        case 0x72023F23: return "p2a";
-        case 0x499D9C67: return "p3a";
-        case 0xB0AFD675: return "pb";
-        }
-        std::string n; for (char c : filename) n += (char)toupper((unsigned char)c);
-        auto has = [&](const char* s) { return n.find(s) != std::string::npos; };
-        if (b.size() == 32) {
+    // "pb1".."pb3", or "" (not used; `why` says why when it looked like a ROM). `rank` orders candidates.
+    static std::string identify(const std::string& filename, const std::vector<uint8_t>& raw, std::string* why = nullptr, int* rank = nullptr) {
+        if (raw.size() == 32) {
+            switch (crc32(raw.data(), raw.size())) {
+            case 0x4685A4A5: return "p1a";
+            case 0x72023F23: return "p2a";
+            case 0x499D9C67: return "p3a";
+            case 0xB0AFD675: return "pb";
+            }
+            std::string n; for (char c : filename) n += (char)toupper((unsigned char)c);
             size_t i = n.find("PROMSL");
             if (i == std::string::npos || i + 8 > n.size()) return "";
             char d = n[i + 6], ab = n[i + 7];
             if (d < '1' || d > '3' || (ab != 'A' && ab != 'B')) return "";
             return ab == 'B' ? std::string("pb") + d : std::string("p") + d + "a";
         }
-        if (b.size() == 65536 && (has("OPSYS") || has("ROM1") || has("U53"))) return "os";
-        if (b.size() == 131072 || b.size() == 262144) {
-            if (has("MERGED") || has("ROM5") || has("STUTTER")) return "c0";
-            if (has("U251") || has("ROM4")) return "c1";
-            if (has("U252") || has("ROM2")) return "c2";
-            if (has("U253") || has("ROM3")) return "c3";
+        std::vector<uint8_t> b = unmirror(raw);
+        if (b.size() != 0x10000 && b.size() != 0x20000 && b.size() != 0x40000) return "";
+        if (!has_banks(b)) { if (why) *why = "does not look like an Eventide ROM (scrambled or incomplete dump): not used"; return ""; }
+        const uint16_t sum = sum16(b);
+        const uint32_t crc = crc32(b.data(), b.size());
+        if (sum & 0xFF) { if (why) *why = "looks damaged (its checksum is wrong): not used"; return ""; }
+        const int id = sum >> 8;
+        if (b.size() == 0x10000 && b[0x7FFE] == 0x84 && b[0x7FFF] == 0x00) {   // an operating system (reset vector $8400)
+            if (crc == 0x6255D577) return "os";
+            if (why) *why = "is another operating system version; the H3500 set needs OS 2.17";
+            return "";
         }
+        int r = 1;
+        if (crc == 0x9D3AFAC4) r = 3;                                     // MERGED_ROM5: ROM 5 plus extra programs
+        else if (crc == 0xB16CE8E4 || crc == 0xFF83FACA || crc == 0x2E8CBB2A || crc == 0x93CB49D4) r = 2;   // the H3500 chips
+        if (rank) *rank = r;
+        switch (id) {
+        case 0x2E: return "c0";
+        case 0xA5: return "c1";
+        case 0x0C: return "c2";
+        case 0x5D: return "c3";
+        case 0x6D: if (rank) *rank = 0; return "c3";                     // H3000 upgrade set's ROM 3: only without a 5D chip
+        }
+        if (why) { char t[96]; snprintf(t, sizeof t, "is an effect ROM (%02X00) that is not part of the H3500 set: not used", id); *why = t; }
         return "";
     }
     // offer one file; returns the slot it went to ("" = not used)
-    std::string add(const std::string& filename, const std::vector<uint8_t>& b) {
-        std::string s = identify(filename, b);
-        if (s == "os") { os = b; names[0] = filename; }
-        else if (s.size() == 2 && s[0] == 'c') { int i = s[1] - '0'; chip[i] = b; names[1 + i] = filename; }
-        else if (s == "pb") { for (int i : {1, 3, 5}) { memcpy(prom[i], b.data(), 32); have_prom[i] = true; } }
-        else if (s.size() == 3 && s[0] == 'p' && s[1] == 'b') { int i = 2 * (s[2] - '1') + 1; memcpy(prom[i], b.data(), 32); have_prom[i] = true; }
-        else if (s.size() == 3 && s[0] == 'p' && s[2] == 'a') { int i = 2 * (s[1] - '1'); memcpy(prom[i], b.data(), 32); have_prom[i] = true; }
+    std::string add(const std::string& filename, const std::vector<uint8_t>& raw) {
+        std::string why; int rank = 0;
+        std::string s = identify(filename, raw, &why, &rank);
+        if (s.empty() && !why.empty()) notes.push_back(filename + " " + why);
+        if (s == "os") { os = unmirror(raw); names[0] = filename; }
+        else if (s.size() == 2 && s[0] == 'c') {
+            int i = s[1] - '0';
+            if (chip[i].empty() || rank > chip_rank[i]) { chip[i] = unmirror(raw); names[1 + i] = filename; chip_rank[i] = rank; }
+        }
+        else if (s == "pb") { for (int i : {1, 3, 5}) { memcpy(prom[i], raw.data(), 32); have_prom[i] = true; } }
+        else if (s.size() == 3 && s[0] == 'p' && s[1] == 'b') { int i = 2 * (s[2] - '1') + 1; memcpy(prom[i], raw.data(), 32); have_prom[i] = true; }
+        else if (s.size() == 3 && s[0] == 'p' && s[2] == 'a') { int i = 2 * (s[1] - '1'); memcpy(prom[i], raw.data(), 32); have_prom[i] = true; }
         return s;
     }
     bool proms_ok() const { for (bool h : have_prom) if (!h) return false; return true; }
     bool complete() const { return !os.empty() && !chip[0].empty() && proms_ok(); }
     std::string missing() const {
         std::string m;
-        if (os.empty()) m += "operating system ROM (OPSYS 2.17 / ROM1 / U53); ";
-        if (chip[0].empty()) m += "effect ROM 5 or MERGED_ROM5; ";
+        if (os.empty()) m += "the operating system ROM 2.17 (OPSYS / ROM 1 / U53); ";
+        if (chip[0].empty()) m += "effect ROM 5 (the Stutter chip, or MERGED_ROM5); ";
         if (!proms_ok()) m += "the six boot PROMs (PROMSL1A ... PROMSL3B); ";
+        for (const auto& n : notes) m += n + "; ";
+        return m;
+    }
+    // effect ROM sockets left empty (the unit starts, but their programs are missing)
+    std::string optional_missing() const {
+        static const char* nm[4] = {"", "U251 (A500)", "U252 (0C00)", "U253 (5D00)"};
+        std::string m; for (int i = 1; i < 4; i++) if (chip[i].empty()) m += std::string(nm[i]) + " ";
         return m;
     }
 };
@@ -126,6 +170,7 @@ public:
         else memset(eng->nvram, 0xFF, sizeof eng->nvram);
         eng->nvram[0x290] = 0x00;                    // SysEx device id 0
         rate = sample_rate > 0 ? sample_rate : 48000;
+        eng->dry_align = true;                    // the host compensates the latency: line the dry signal up with it
         eng->set_rate(rate);
         sample_count = ms_count = 0;
         // boot faster than real time: the OS spends a few seconds starting up
@@ -152,6 +197,7 @@ public:
         rate = sr; if (eng) { eng->set_rate(sr); eng->in[0].clear(); eng->in[1].clear(); eng->out[0].clear(); eng->out[1].clear(); }
     }
     int latency_samples() const { return eng ? eng->latency_samples() : 0; }
+    const Engine* engine() const { return eng.get(); }
 
     // ---------------------------------------------------------------- audio thread
     // host MIDI for the unit (complete messages; program changes, controllers, SysEx)
@@ -186,6 +232,9 @@ public:
     const RomSet& rom_set() const { return roms; }
 
     // panel (wrapper's own GUI, if any): same as the editor's remote panel
+    uint8_t lcd_line0(int i) const { return eng ? eng->lcd.ddram[i] : 0; }
+    // the OS asks for program names through a plain function pointer: one table for all instances (same ROMs)
+    static h3500::ProgramNames& shared_names() { static h3500::ProgramNames n; return n; }
     bool running() const {
         if (!eng) return false;
         const uint8_t* l0 = eng->lcd.ddram;
@@ -325,8 +374,6 @@ private:
             }
         to_core.clear();
     }
-    // the OS asks for program names through a plain function pointer: one table for all instances (same ROMs)
-    static h3500::ProgramNames& shared_names() { static h3500::ProgramNames n; return n; }
     static const char* name_of(int p) { return shared_names().get(p); }
 
 public:
