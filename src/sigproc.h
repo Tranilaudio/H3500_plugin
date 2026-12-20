@@ -2,6 +2,7 @@
 // Port of re/dspsys.py; see that file and the README for the hardware description.
 #pragma once
 #include "transfer.h"
+#include "delay_latch.h"
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -25,8 +26,8 @@ public:
     uint16_t mail[4] = {0, 0, 0, 0};
     uint16_t* delay = nullptr;              // delay_pages * 65536 words
     unsigned delay_pages = 64, page_mask = 63;
-    uint16_t daddr = 0, dpage = 0, dlatch = 0;
-    int64_t last_dread_cycle = -1; uint16_t last_dread = 0;
+    uint16_t daddr = 0, dpage = 0;
+    DelayLatch delay_latch;
     uint16_t brain_addr = 0, brain_data = 0;
     Transfer transfer;
     uint8_t flags[8] = {0};
@@ -69,14 +70,7 @@ public:
         switch (port) {
         case 0: return transfer.status() | status(p);
         case 1: case 2: case 3: return mail[port];
-        case 4: {
-            if (p.cycles == last_dread_cycle) return last_dread;
-            uint16_t v = dlatch;
-            daddr = (daddr + 1) & 0xFFFF;
-            dlatch = dmem(daddr);
-            last_dread_cycle = p.cycles; last_dread = v;
-            return v;
-        }
+        case 4: return delay_latch.read(p.cycles - 1, daddr, delay + (unsigned(dpage) << 16));
         case 5: transfer.address(); return brain_addr;
         case 6: transfer.data(); return brain_data;
         default: return cycle_in_period < PERIOD / 2 ? adc[1] : adc[0];
@@ -84,21 +78,25 @@ public:
     }
 
     inline void extended_write(uint16_t v) {
-        unsigned sel = v >> 13;
         transfer.extended(v);
+        unsigned sel = v >> 13;
         if (sel == 0) dpage = v & page_mask;
         else if (sel == 1) { int ch = (v >> 12) & 1; N[ch] = v & 0xFFF; }
         else if (sel == 4) flags[(v >> 10) & 7] = v & 1;
     }
 
-    inline void port_out(TMS32010&, unsigned port, uint16_t v) {
+    inline void port_out(TMS32010& p, unsigned port, uint16_t v) {
         switch (port) {
         case 0: extended_write(v); return;
         case 1: case 2: case 3: mail[port] = v; return;
         case 4: delay[((unsigned)dpage << 16) | daddr] = v; return;
         case 5: dac[0] = v; stat[0] = 0; return;
         case 6: dac[1] = v; stat[1] = 0; return;
-        default: daddr = v; dlatch = dmem(daddr); return;
+        default:
+            daddr = v;
+            // step() has already charged the first cycle of IN/OUT.
+            delay_latch.select(p.cycles - 1, dmem(daddr));
+            return;
         }
     }
 

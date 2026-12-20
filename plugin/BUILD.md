@@ -88,6 +88,12 @@ Program changes from Logic: the AU is a "MIDI-controlled effect", so its header 
   hardware box from the plugin (that is the second half of the plan).
 - JUCE is used under its own licence (free for personal use under JUCE 8's terms).
 
+## Changes in 0.2.1
+
+- Delay-memory read timing, contributed by Mart: programs that sweep through the delay memory (flangers,
+  Big Sweep, Death Flange, Multi Slap, some reverbs and others, about 150 programs) no longer distort.
+  On a 1 kHz sine, 534 Watery Flange's distortion drops from -10 dB to -42 dB. Uses about 15 % more CPU.
+
 ## Changes in 0.2.0
 
 - Wet/dry mix, input and output levels now work (the original does them in analog, outside the DSPs).
